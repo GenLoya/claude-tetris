@@ -156,20 +156,122 @@ function updateHUD() {
   levelEl.textContent = level;
 }
 
-function drawBlock(context, x, y, colorIndex, size, alpha) {
-  if (!colorIndex) return;
-  const color = COLORS[colorIndex];
-  context.globalAlpha = alpha ?? 1;
-  context.fillStyle = color;
-  context.fillRect(x * size + 1, y * size + 1, size - 2, size - 2);
-  // highlight
-  context.fillStyle = 'rgba(255,255,255,0.12)';
-  context.fillRect(x * size + 1, y * size + 1, size - 2, 4);
-  context.globalAlpha = 1;
+// ---- Skins ----
+function roundedRect(context, x, y, w, h, r) {
+  context.beginPath();
+  if (context.roundRect) {
+    context.roundRect(x, y, w, h, r);
+  } else {
+    context.moveTo(x + r, y);
+    context.lineTo(x + w - r, y);
+    context.quadraticCurveTo(x + w, y, x + w, y + r);
+    context.lineTo(x + w, y + h - r);
+    context.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    context.lineTo(x + r, y + h);
+    context.quadraticCurveTo(x, y + h, x, y + h - r);
+    context.lineTo(x, y + r);
+    context.quadraticCurveTo(x, y, x + r, y);
+    context.closePath();
+  }
 }
 
+const SKINS = {
+  retro: {
+    colors: COLORS,
+    bg: '#1a1a25',
+    grid: '#22222e',
+    drawBlock(context, x, y, color, size) {
+      context.fillStyle = color;
+      context.fillRect(x + 1, y + 1, size - 2, size - 2);
+      // highlight
+      context.fillStyle = 'rgba(255,255,255,0.12)';
+      context.fillRect(x + 1, y + 1, size - 2, 4);
+    },
+  },
+  neon: {
+    colors: [null, '#00f0ff', '#fff200', '#d400ff', '#39ff14', '#ff073a', '#2d6bff', '#ff8c00'],
+    bg: '#000000',
+    grid: '#0d0d14',
+    drawBlock(context, x, y, color, size) {
+      context.shadowColor = color;
+      context.shadowBlur = 12;
+      context.strokeStyle = color;
+      context.lineWidth = 2;
+      context.strokeRect(x + 3, y + 3, size - 6, size - 6);
+      context.fillStyle = color;
+      context.globalAlpha *= 0.35;
+      context.fillRect(x + 4, y + 4, size - 8, size - 8);
+      context.shadowBlur = 0;
+    },
+  },
+  pastel: {
+    colors: [null, '#a8e6ef', '#fff1a8', '#d7b9f0', '#b8e6c1', '#f5b5b5', '#b4c0f0', '#ffd3a8'],
+    bg: '#2b2838',
+    grid: '#353245',
+    drawBlock(context, x, y, color, size) {
+      context.fillStyle = color;
+      roundedRect(context, x + 2, y + 2, size - 4, size - 4, size / 4);
+      context.fill();
+      context.fillStyle = 'rgba(255,255,255,0.35)';
+      roundedRect(context, x + 5, y + 4, size - 10, size / 4, size / 8);
+      context.fill();
+    },
+  },
+  pixel: {
+    colors: [null, '#3cbcfc', '#f8d878', '#b853f8', '#58d854', '#f83800', '#0058f8', '#fca044'],
+    bg: '#101018',
+    grid: '#1c1c28',
+    drawBlock(context, x, y, color, size) {
+      const p = size / 6;
+      context.fillStyle = color;
+      context.fillRect(x, y, size, size);
+      // texture: dither checkerboard
+      context.fillStyle = 'rgba(0,0,0,0.18)';
+      for (let r = 1; r < 5; r++)
+        for (let c = 1; c < 5; c++)
+          if ((r + c) % 2) context.fillRect(x + c * p, y + r * p, p, p);
+      // light top/left, dark bottom/right bevel
+      context.fillStyle = 'rgba(255,255,255,0.5)';
+      context.fillRect(x, y, size - p, p);
+      context.fillRect(x, y, p, size - p);
+      context.fillStyle = 'rgba(0,0,0,0.45)';
+      context.fillRect(x + p, y + size - p, size - p, p);
+      context.fillRect(x + size - p, y + p, p, size - p);
+    },
+  },
+};
+
+const skinSelect = document.getElementById('skin-select');
+let activeSkin = SKINS.retro;
+
+function applySkin(name) {
+  if (!Object.hasOwn(SKINS, name)) name = 'retro';
+  activeSkin = SKINS[name];
+  skinSelect.value = name;
+  canvas.style.background = activeSkin.bg;
+  nextCanvas.style.background = activeSkin.bg;
+  localStorage.setItem('tetris.skin', name);
+}
+
+skinSelect.addEventListener('change', () => {
+  applySkin(skinSelect.value);
+  skinSelect.blur();
+  draw();
+  drawNext();
+});
+
+applySkin(localStorage.getItem('tetris.skin'));
+
+function drawBlock(context, x, y, colorIndex, size, alpha) {
+  if (!colorIndex) return;
+  context.globalAlpha = alpha ?? 1;
+  activeSkin.drawBlock(context, x * size, y * size, activeSkin.colors[colorIndex], size);
+  context.globalAlpha = 1;
+}
+// ---- /Skins ----
+
 function drawGrid() {
-  ctx.strokeStyle = '#22222e';
+  ctx.strokeStyle = activeSkin.grid;
   ctx.lineWidth = 0.5;
   for (let c = 1; c < COLS; c++) {
     ctx.beginPath();
